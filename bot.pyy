@@ -1,0 +1,87 @@
+import asyncio
+from telethon import TelegramClient, events
+import requests
+
+api_id = 32449797
+api_hash = "3586a6092dc7e1cbe151988fbd60853f"
+webhook_url = "https://discord.com/api/webhooks/1499909594296881282/g566XQPab2JYxM5nkzz3RqVh2C8lXMHNeHUVx6bJI0t6aOLfP-oA08Q51LSNp78EzIlZ"
+telegram_channel = "@lovegobuy_france"
+
+client = TelegramClient('session', api_id, api_hash)
+
+messages_envoyes = set()
+
+def modifier_texte(texte):
+    if not texte:
+        return texte
+    texte = texte.replace("V4LTTW", "CAFJIK")
+    texte = texte.replace("v4lttw", "CAFJIK")
+    texte = texte.replace("ZFLZIQ", "CAFJIK")
+    texte = texte.replace("zflziq", "CAFJIK")
+    texte = texte.replace("VZSRYI", "CAFJIK")
+    lignes = texte.split("\n")
+    lignes_filtrees = []
+    for ligne in lignes:
+        if any(mot in ligne.lower() for mot in [
+            "cannal", "canal", "chat officiel",
+            "coupon", "inscri", "500", "200",
+            "groupe de discussion", "taobao",
+            "1688", "agent service"
+        ]):
+            continue
+        lignes_filtrees.append(ligne)
+    return "\n".join(lignes_filtrees).strip()
+
+async def send_to_discord(message):
+    if not message.photo:
+        return
+    if message.id in messages_envoyes:
+        return
+    texte = modifier_texte(message.text or "")
+    if not texte or ("prix" not in texte.lower() and "poids" not in texte.lower()):
+        return
+    messages_envoyes.add(message.id)
+    photo = await message.download_media(bytes)
+    requests.post(webhook_url,
+        data={"content": texte},
+        files={"file": ("image.jpg", photo, "image/jpeg")})
+
+async def main():
+    await client.start()
+    print("Récupération de l'historique...")
+
+    groupes_envoyes = set()
+    messages_list = []
+    async for message in client.iter_messages(telegram_channel, limit=None):
+        messages_list.append(message)
+    messages_list.reverse()
+
+    total = len(messages_list)
+    print(f"{total} messages trouvés !")
+
+    for i, message in enumerate(messages_list):
+        if message.grouped_id:
+            if message.grouped_id in groupes_envoyes:
+                continue
+            groupes_envoyes.add(message.grouped_id)
+        await send_to_discord(message)
+        if i % 10 == 0:
+            print(f"{i}/{total} traités...")
+        await asyncio.sleep(3)
+
+    print("Historique terminé ! En écoute pour les nouveaux...")
+
+    groupes_recus = set()
+
+    @client.on(events.NewMessage(chats=telegram_channel))
+    async def handler(event):
+        msg = event.message
+        if msg.grouped_id:
+            if msg.grouped_id in groupes_recus:
+                return
+            groupes_recus.add(msg.grouped_id)
+        await send_to_discord(msg)
+
+    await client.run_until_disconnected()
+
+asyncio.run(main())
